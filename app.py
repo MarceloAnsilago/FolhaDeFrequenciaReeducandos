@@ -4,6 +4,7 @@ from streamlit_option_menu import option_menu
 from services.constants import DEFAULTS
 from views.autorizacao_viagem_manual import render_autorizacao_viagem_manual
 from views.cadastro_emissao_gta import render_cadastro_emissao_gta
+from views.cedula_avaliacao import render_cedula_avaliacao
 from views.declaracao_cadastral_suinos import render_declaracao_cadastral_suinos
 from views.declaracao_nada_consta import render_declaracao_nada_consta
 from views.declaracao_residencia import render_declaracao_residencia
@@ -72,6 +73,7 @@ with st.sidebar:
             "Guia de malote",
             "Autorização de viagem manual",
             "FAI vazio sanitário",
+            "Cédula de Avaliação de Atendimento",
         ],
         icons=[
             "file-earmark-text",
@@ -87,6 +89,7 @@ with st.sidebar:
             "inbox",
             "car-front",
             "clipboard2-check",
+            "clipboard-check",
         ],
         menu_icon="cast",
         default_index=0,
@@ -123,5 +126,7 @@ elif destino == "Guia de malote":
     render_guia_malote()
 elif destino == "Autorização de viagem manual":
     render_autorizacao_viagem_manual()
-else:
+elif destino == "FAI vazio sanitário":
     render_fai_vazio_sanitario()
+else:
+    render_cedula_avaliacao()

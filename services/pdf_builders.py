@@ -4,6 +4,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
 from pdf.cabecalho import desenhar_cabecalho
+from pdf.cedula_avaliacao import gerar_pdf_cedula_avaliacao
 from pdf.corpo import desenhar_tabela
 from pdf.lista_presenca import gerar_pdf_lista_presenca
 from pdf.relatorio import gerar_relatorio_cabecalho
@@ -181,3 +182,15 @@ def gerar_relatorio_pdf(
 
     buffer.seek(0)
     return buffer.getvalue()
+
+
+def gerar_cedula_avaliacao_pdf(
+    numero_inicial,
+    numero_final,
+    unidade,
+):
+    return gerar_pdf_cedula_avaliacao(
+        numero_inicial=numero_inicial,
+        numero_final=numero_final,
+        unidade=unidade,
+    )
