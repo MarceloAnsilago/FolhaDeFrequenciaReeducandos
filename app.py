@@ -65,7 +65,7 @@ with st.sidebar:
             "Controle de Veículos",
             "Cadastro de Emissão de GTA",
             "Parcelar Auto de Infração",
-            "Requerimento de restituição de valor recolhido indevidamente",
+            "Requerimento de Restituição",
             "Declaração de nada consta",
             "Declaração de residência",
             "Declaração cadastral - suínos",
@@ -112,7 +112,7 @@ elif destino == "Cadastro de Emissão de GTA":
     render_cadastro_emissao_gta()
 elif destino == "Parcelar Auto de Infração":
     render_parcelamento()
-elif destino == "Requerimento de restituição de valor recolhido indevidamente":
+elif destino == "Requerimento de Restituição":
     render_restituicao()
 elif destino == "Declaração de nada consta":
     render_declaracao_nada_consta()

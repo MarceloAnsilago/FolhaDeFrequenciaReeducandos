@@ -3,20 +3,29 @@ from io import BytesIO
 from pathlib import Path
 
 import streamlit as st
-from streamlit.errors import StreamlitAPIException
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
-from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
+from streamlit.errors import StreamlitAPIException
 
-def _wrap_text(text: str, font_name: str, font_size: int, max_width: float):
+
+DECLARACAO_RESTITUICAO = (
+    "Declaro estar ciente de que a prestação de informações falsas ou a apresentação de "
+    "documentos inidôneos poderá acarretar o indeferimento do pedido e a adoção das medidas "
+    "administrativas, civis e penais cabíveis. Declaro em oportuno que não existe processo de "
+    "restituição do(s) DARE(s) indicado(s), em andamento no âmbito da IDARON."
+)
+
+
+def _wrap_text(text: str, font_name: str, font_size: int, max_width: float) -> list[str]:
     linhas = []
     for paragrafo in text.splitlines():
         palavras = paragrafo.split()
         if not palavras:
             linhas.append("")
             continue
+
         linha = palavras[0]
         for palavra in palavras[1:]:
             tentativa = f"{linha} {palavra}"
@@ -28,251 +37,258 @@ def _wrap_text(text: str, font_name: str, font_size: int, max_width: float):
         linhas.append(linha)
     return linhas
 
-def build_pdf_restituicao(data: dict, logo_path: Path) -> bytes:
+
+def _line_value(value: str = "", min_chars: int = 28) -> str:
+    return value.strip() if value.strip() else "_" * min_chars
+
+
+def build_pdf_restituicao(data: dict, logo_path: Path | None = None) -> bytes:
     buffer = BytesIO()
     page_width, page_height = A4
     c = canvas.Canvas(buffer, pagesize=A4)
 
-    margin = 15 * mm
-    rect_h = 30 * mm
-    rect_w = page_width - 2 * margin
-    rect_x = margin
-    rect_y = page_height - margin - rect_h
-
-    if logo_path.exists():
-        logo = ImageReader(str(logo_path))
-        img_w, img_h = logo.getSize()
-        max_w = rect_w * 0.8
-        max_h = 32 * mm
-        scale = min(max_w / img_w, max_h / img_h)
-        draw_w = img_w * scale
-        draw_h = img_h * scale
-        img_x = rect_x + (rect_w - draw_w) / 2
-        img_y = rect_y + (rect_h - draw_h) / 2 - 2 * mm
-        c.drawImage(logo, img_x, img_y, width=draw_w, height=draw_h, mask="auto")
-
-    title_h = 6 * mm
-    title_y = rect_y - title_h
-    c.setFont("Helvetica-Bold", 10)
-    c.drawCentredString(
-        rect_x + rect_w / 2,
-        title_y + 2.2 * mm,
-        "Requerimento de restituição de valor recolhido indevidamente",
-    )
-
-    x = margin
-    y = title_y - 10 * mm
+    margin_x = 17 * mm
+    y = page_height - 16 * mm
     line_h = 6 * mm
+    max_w = page_width - (2 * margin_x)
 
-    def val_or_line(value: str) -> str:
-        return value if value else "______________________________"
+    def ensure_space(required: float) -> None:
+        nonlocal y
+        if y - required < 18 * mm:
+            c.showPage()
+            y = page_height - 16 * mm
 
-    def draw_label_value(label: str, value: str, y_pos: float) -> float:
+    def draw_center(text: str, font: str = "Helvetica-Bold", size: int = 11, gap: float = 7 * mm) -> None:
+        nonlocal y
+        ensure_space(gap)
+        c.setFont(font, size)
+        c.drawCentredString(page_width / 2, y, text)
+        y -= gap
+
+    def draw_section(title: str) -> None:
+        nonlocal y
+        ensure_space(10 * mm)
+        y -= 2 * mm
+        c.setFont("Helvetica-Bold", 10)
+        c.drawString(margin_x, y, title)
+        y -= line_h
+
+    def draw_label_value(label: str, value: str, y_pos: float | None = None) -> None:
+        nonlocal y
+        if y_pos is not None:
+            y = y_pos
+        ensure_space(line_h)
         label_text = f"{label} "
         c.setFont("Helvetica-Bold", 10)
-        c.drawString(x, y_pos, label_text)
+        c.drawString(margin_x, y, label_text)
         c.setFont("Helvetica", 10)
-        c.drawString(x + stringWidth(label_text, "Helvetica-Bold", 10), y_pos, value)
-        return y_pos - line_h
+        c.drawString(margin_x + stringWidth(label_text, "Helvetica-Bold", 10), y, value)
+        y -= line_h
 
-    c.setFont("Helvetica-Bold", 10)
-    c.drawString(
-        x,
-        y,
-        "RESTITUIÇÃO DE VALOR RECOLHIDO INDEVIDAMENTE, REFERENTE A TAXAS",
-    )
-    y -= line_h
+    def draw_wrapped_lines(text: str, blank_lines: int = 1) -> None:
+        nonlocal y
+        c.setFont("Helvetica", 10)
+        lines = _wrap_text(text, "Helvetica", 10, max_w)
+        if not lines and blank_lines:
+            lines = ["_" * 95 for _ in range(blank_lines)]
+
+        for linha in lines:
+            ensure_space(line_h)
+            c.drawString(margin_x, y, linha if linha else "_" * 95)
+            y -= line_h
+
+        for _ in range(max(blank_lines - len(lines), 0)):
+            ensure_space(line_h)
+            c.drawString(margin_x, y, "_" * 95)
+            y -= line_h
 
     def draw_checkbox(label: str, checked: bool, x_pos: float, y_pos: float) -> float:
         box = 4 * mm
-        c.rect(x_pos, y_pos - 2.5 * mm, box, box)
+        c.rect(x_pos, y_pos - 3 * mm, box, box)
         if checked:
             c.setFont("Helvetica-Bold", 12)
-            c.drawString(x_pos + 0.7 * mm, y_pos - 1.5 * mm, "X")
+            c.drawString(x_pos + 0.8 * mm, y_pos - 2.3 * mm, "X")
         c.setFont("Helvetica", 10)
-        c.drawString(x_pos + box + 2 * mm, y_pos - 0.5 * mm, label)
-        return x_pos + box + 2 * mm + stringWidth(label, "Helvetica", 10) + 6 * mm
+        c.drawString(x_pos + box + 2 * mm, y_pos - 1.8 * mm, label)
+        return x_pos + box + 2 * mm + stringWidth(label, "Helvetica", 10) + 9 * mm
 
-    x_checks = x
-    x_checks = draw_checkbox("GTA ONLINE", data.get("taxa_gta", False), x_checks, y)
-    x_checks = draw_checkbox(
-        "GTA PRESENCIAL NA UNIDADE", data.get("taxa_gta_presencial", False), x_checks, y
-    )
-    # Quebra a linha longa da multa para não estourar a página
-    multa_label = (
-        "MULTA DECORRENTES DA ATUAÇÃO DA AGÊNCIA DE DEFESA AGROSILVOPASTORIL "
-        "DO ESTADO DE RONDÔNIA – IDARON"
-    )
-    box = 4 * mm
-    y_multa = y - 6 * mm
-    c.rect(x, y_multa - 2.5 * mm, box, box)
-    if data.get("taxa_multa", False):
-        c.setFont("Helvetica-Bold", 12)
-        c.drawString(x + 0.7 * mm, y_multa - 1.5 * mm, "X")
+    draw_center("ANEXO I", size=10, gap=6 * mm)
+    draw_center("REQUERIMENTO DE RESTITUIÇÃO", size=12, gap=10 * mm)
+
+    draw_section("1. IDENTIFICAÇÃO DO REQUERENTE")
+    draw_label_value("Nome:", _line_value(data.get("nome", ""), 68))
+
+    c.setFont("Helvetica-Bold", 10)
+    c.drawString(margin_x, y, "RG: ")
     c.setFont("Helvetica", 10)
-    label_x = x + box + 2 * mm
-    max_w_label = page_width - margin - label_x
-    for idx, linha in enumerate(_wrap_text(multa_label, "Helvetica", 10, max_w_label)):
-        c.drawString(label_x, y_multa - (idx * 5 * mm), linha)
-    y -= 6 * mm + (len(_wrap_text(multa_label, "Helvetica", 10, max_w_label)) * 5 * mm)
-
-    y = draw_label_value("Nome:", val_or_line(data.get("nome", "")), y)
-    y = draw_label_value("Nacionalidade:", val_or_line(data.get("nacionalidade", "")), y)
-    y = draw_label_value("CPF/CNPJ:", val_or_line(data.get("cpf_cnpj", "")), y)
-    y = draw_label_value("Residente e domiciliado:", val_or_line(data.get("residente", "")), y)
-    y = draw_label_value("Município/Distrito:", val_or_line(data.get("municipio", "")), y)
-    y = draw_label_value("Propriedade:", val_or_line(data.get("propriedade", "")), y)
-
+    c.drawString(margin_x + 8 * mm, y, _line_value(data.get("rg", ""), 22))
     c.setFont("Helvetica-Bold", 10)
-    c.drawString(x, y, "VEM REQUERER:")
-    y -= line_h
+    c.drawString(margin_x + 70 * mm, y, "CPF: ")
     c.setFont("Helvetica", 10)
-    vem_requerer = data.get("vem_requerer", "")
-    max_w = page_width - 2 * margin
-    for linha in _wrap_text(vem_requerer, "Helvetica", 10, max_w):
-        c.drawString(x, y, linha)
-        y -= 5 * mm
-    y -= 2 * mm
+    c.drawString(margin_x + 82 * mm, y, _line_value(data.get("cpf", ""), 24))
+    y -= line_h
+
+    draw_label_value("Endereço:", _line_value(data.get("endereco", ""), 62))
 
     c.setFont("Helvetica-Bold", 10)
-    c.drawString(x, y, "JUSTIFICATIVA:")
-    y -= line_h
+    c.drawString(margin_x, y, "Município: ")
     c.setFont("Helvetica", 10)
-    justificativa = data.get("justificativa", "")
-    for linha in _wrap_text(justificativa, "Helvetica", 10, max_w):
-        c.drawString(x, y, linha)
-        y -= 5 * mm
-
-    y -= 2 * mm
+    c.drawString(margin_x + 24 * mm, y, _line_value(data.get("municipio", ""), 35))
     c.setFont("Helvetica-Bold", 10)
-    c.drawString(x, y, "DADOS DA CONTA BANCÁRIA PARA DEVOLUÇÃO:")
-    y -= line_h
-
-    y = draw_label_value("Nome do titular da conta:", val_or_line(data.get("titular", "")), y)
-    y = draw_label_value("CPF:", val_or_line(data.get("conta_cpf", "")), y)
-    y = draw_label_value("Banco:", val_or_line(data.get("banco", "")), y)
-    y = draw_label_value("Agência:", val_or_line(data.get("agencia", "")), y)
-    y = draw_label_value("Conta corrente:", val_or_line(data.get("conta_corrente", "")), y)
-    y = draw_label_value("Número do banco:", val_or_line(data.get("numero_banco", "")), y)
-    y = draw_label_value("Tipo:", val_or_line(data.get("tipo", "")), y)
-
-    y -= 2 * mm
-    c.setFont("Helvetica-Bold", 10)
-    c.drawString(x, y, "DECLARAÇÃO DE INEXISTÊNCIA DE PROCESSO DE RESTITUIÇÃO EM ANDAMENTO")
-    y -= line_h
+    c.drawString(margin_x + 117 * mm, y, "UF: ")
     c.setFont("Helvetica", 10)
-    declaracao = data.get("declaracao", "")
-    for linha in _wrap_text(declaracao, "Helvetica", 10, max_w):
-        c.drawString(x, y, linha)
-        y -= 5 * mm
-    y -= 2 * mm
+    c.drawString(margin_x + 126 * mm, y, _line_value(data.get("uf", ""), 5))
+    y -= line_h
+
+    draw_label_value("Telefone:", _line_value(data.get("telefone", ""), 44))
+    draw_label_value("E-mail:", _line_value(data.get("email", ""), 50))
+
+    draw_section("2. TIPO DE RECOLHIMENTO")
+    x_checks = margin_x
+    x_checks = draw_checkbox("Taxa", data.get("tipo_recolhimento") == "Taxa", x_checks, y)
+    draw_checkbox("Multa", data.get("tipo_recolhimento") == "Multa", x_checks, y)
+    y -= line_h
+
+    draw_section("3. IDENTIFICAÇÃO DO PAGAMENTO")
+    draw_label_value("Número do DARE / Código de Barras:", _line_value(data.get("codigo_barras", ""), 40))
+    draw_wrapped_lines(data.get("codigo_barras_complemento", ""), blank_lines=1)
+
+    draw_section("4. JUSTIFICATIVA DO PEDIDO")
+    draw_wrapped_lines(data.get("justificativa", ""), blank_lines=4)
+
+    draw_section("5. DADOS BANCÁRIOS PARA RESTITUIÇÃO")
+    draw_label_value("Banco:", _line_value(data.get("banco", ""), 58))
 
     c.setFont("Helvetica-Bold", 10)
-    c.drawString(x, y, "CÓDIGO DE BARRAS DO DARE (BOLETO):")
+    c.drawString(margin_x, y, "Agência: ")
+    c.setFont("Helvetica", 10)
+    c.drawString(margin_x + 20 * mm, y, _line_value(data.get("agencia", ""), 22))
+    c.setFont("Helvetica-Bold", 10)
+    c.drawString(margin_x + 83 * mm, y, "Dígito Verificador: ")
+    c.setFont("Helvetica", 10)
+    c.drawString(margin_x + 122 * mm, y, _line_value(data.get("agencia_dv", ""), 10))
     y -= line_h
-    y = draw_label_value("Código de barras:", val_or_line(data.get("codigo_barras", "")), y)
 
-    local_data = f"{data.get('local', '')}, {data.get('data', '')}".strip(", ")
-    y = draw_label_value("Local e data:", val_or_line(local_data), y)
+    c.setFont("Helvetica-Bold", 10)
+    c.drawString(margin_x, y, "Conta: ")
+    c.setFont("Helvetica", 10)
+    c.drawString(margin_x + 15 * mm, y, _line_value(data.get("conta", ""), 24))
+    c.setFont("Helvetica-Bold", 10)
+    c.drawString(margin_x + 83 * mm, y, "Dígito Verificador: ")
+    c.setFont("Helvetica", 10)
+    c.drawString(margin_x + 122 * mm, y, _line_value(data.get("conta_dv", ""), 10))
+    y -= line_h
 
-    # assinatura centralizada no rodapé
-    sig_y = margin + 12 * mm
-    sig_w = 70 * mm
+    draw_label_value("Titular da Conta:", _line_value(data.get("titular", ""), 48))
+    draw_label_value("CPF do Titular:", _line_value(data.get("cpf_titular", ""), 34))
+
+    draw_section("6. DECLARAÇÃO")
+    draw_wrapped_lines(DECLARACAO_RESTITUICAO, blank_lines=0)
+
+    y -= 10 * mm
+    draw_center(data.get("local_data", ""), font="Helvetica", size=10, gap=16 * mm)
+
+    sig_w = 78 * mm
     sig_x = (page_width - sig_w) / 2
-    c.line(sig_x, sig_y, sig_x + sig_w, sig_y)
-    c.setFont("Helvetica", 9)
-    nome_assinatura = data.get("nome", "").strip()
-    if nome_assinatura:
-        c.drawCentredString(sig_x + sig_w / 2, sig_y - 4 * mm, nome_assinatura)
-    else:
-        c.drawCentredString(sig_x + sig_w / 2, sig_y - 4 * mm, "Assinatura")
+    c.line(sig_x, y, sig_x + sig_w, y)
+    y -= 5 * mm
+    c.setFont("Helvetica", 10)
+    c.drawCentredString(page_width / 2, y, "Assinatura do Requerente")
 
     c.showPage()
     c.save()
     buffer.seek(0)
     return buffer.read()
 
+
 def render_restituicao():
     col_esq, col_meio, col_dir = st.columns([0.1, 8, 0.1])
     with col_meio:
-        st.markdown("## Requerimento de restituição de valor recolhido indevidamente")
-        with st.form("form_restituicao_inicial"):
-            st.markdown("### Dados do requerente")
-            st.text_input("Nome:", key="rest_nome")
-            st.text_input("Nacionalidade?", key="rest_nacionalidade", value="Brasileiro(a)")
-            st.text_input("CPF/CNPJ:", key="rest_cpf_cnpj")
-            st.text_input("Residente e domiciliado", key="rest_residente")
-            st.text_input("Municipio/distrito?", key="rest_municipio")
-            st.text_input("Propiedade", key="rest_propiedade")
-            st.markdown("### Taxas")
-            st.checkbox("GTA Online", key="rest_taxa_gta")
-            st.checkbox("GTA presencial na unidade", key="rest_taxa_gta_presencial")
-            st.checkbox("Multa decorrente da atuação da IDARON", key="rest_taxa_multa")
-            st.text_area(
-                "Vem requerer:",
-                value=(
-                    "A restituição do valor recolhido indevidamente, referente ao pagamento de GTA Online, "
-                    "conforme razões expostas a seguir:"
-                ),
-                height=90,
-                key="rest_vem_requerer",
-            )
-            st.text_area(
-                "Justificativa",
-                value="",
-                height=140,
-                key="rest_justificativa",
-            )
-            st.markdown("### DADOS DA CONTA BANCÁRIA PARA DEVOLUÇÃO:")
-            st.text_input("Nome do titular da conta", key="rest_conta_titular")
-            st.text_input("CPF", key="rest_conta_cpf")
+        st.markdown("## Requerimento de Restituição")
+        with st.form("form_restituicao"):
+            st.markdown("### 1. Identificação do requerente")
+            st.text_input("Nome", key="rest_nome")
+            col_rg, col_cpf = st.columns(2)
+            with col_rg:
+                st.text_input("RG", key="rest_rg")
+            with col_cpf:
+                st.text_input("CPF", key="rest_cpf")
+            st.text_input("Endereço", key="rest_endereco")
+            col_mun, col_uf = st.columns([4, 1])
+            with col_mun:
+                st.text_input("Município", key="rest_municipio")
+            with col_uf:
+                st.text_input("UF", key="rest_uf")
+            col_tel, col_email = st.columns(2)
+            with col_tel:
+                st.text_input("Telefone", key="rest_telefone")
+            with col_email:
+                st.text_input("E-mail", key="rest_email")
+
+            st.markdown("### 2. Tipo de recolhimento")
+            st.radio("Tipo", ["Taxa", "Multa"], key="rest_tipo_recolhimento", horizontal=True)
+
+            st.markdown("### 3. Identificação do pagamento")
+            st.text_input("Número do DARE / Código de Barras", key="rest_dare_codigo")
+            st.text_area("Complemento da identificação do pagamento", key="rest_dare_complemento", height=70)
+
+            st.markdown("### 4. Justificativa do pedido")
+            st.text_area("Justificativa", key="rest_justificativa", height=130)
+
+            st.markdown("### 5. Dados bancários para restituição")
             st.text_input("Banco", key="rest_conta_banco")
-            st.text_input("Agência", key="rest_conta_agencia")
-            st.text_input("Conta corrente", key="rest_conta_corrente")
-            st.text_input("Número do banco", key="rest_conta_numero_banco")
-            st.text_input("Tipo", key="rest_conta_tipo")
-            st.markdown("### CÓDIGO DE BARRAS DO DARE (BOLETO):")
-            st.text_input("Código de barras", key="rest_dare_codigo")
-            st.text_input("Local", key="rest_local")
-            st.date_input("Data", key="rest_data", value=datetime.today())
-            st.text_area(
-                "Declaração de inexistência de processo de restituição em andamento",
-                value=(
-                    "Declaro, para os devidos fins, que não existe outro processo de restituição "
-                    "referente ao pagamento desta GTA em andamento no âmbito da IDARON."
-                ),
-                height=90,
-                key="rest_declaracao",
-            )
+            col_ag, col_ag_dv = st.columns([3, 1])
+            with col_ag:
+                st.text_input("Agência", key="rest_conta_agencia")
+            with col_ag_dv:
+                st.text_input("Dígito verificador da agência", key="rest_conta_agencia_dv")
+            col_conta, col_conta_dv = st.columns([3, 1])
+            with col_conta:
+                st.text_input("Conta", key="rest_conta")
+            with col_conta_dv:
+                st.text_input("Dígito verificador da conta", key="rest_conta_dv")
+            st.text_input("Titular da conta", key="rest_conta_titular")
+            st.text_input("CPF do titular", key="rest_conta_cpf_titular")
+
+            st.markdown("### 6. Declaração")
+            st.write(DECLARACAO_RESTITUICAO)
+
+            col_local, col_data = st.columns([2, 1])
+            with col_local:
+                st.text_input("Local", key="rest_local")
+            with col_data:
+                st.date_input("Data", key="rest_data", value=datetime.today())
+
             submitted = st.form_submit_button("Salvar")
 
         if submitted:
-            logo_path = Path(__file__).resolve().parents[1] / "assets" / "logo_inferior_dir.jpg"
             data = {
                 "nome": st.session_state.get("rest_nome", ""),
-                "nacionalidade": st.session_state.get("rest_nacionalidade", ""),
-                "cpf_cnpj": st.session_state.get("rest_cpf_cnpj", ""),
-                "residente": st.session_state.get("rest_residente", ""),
+                "rg": st.session_state.get("rest_rg", ""),
+                "cpf": st.session_state.get("rest_cpf", ""),
+                "endereco": st.session_state.get("rest_endereco", ""),
                 "municipio": st.session_state.get("rest_municipio", ""),
-                "propriedade": st.session_state.get("rest_propiedade", ""),
-                "taxa_gta": st.session_state.get("rest_taxa_gta", False),
-                "taxa_gta_presencial": st.session_state.get("rest_taxa_gta_presencial", False),
-                "taxa_multa": st.session_state.get("rest_taxa_multa", False),
-                "vem_requerer": st.session_state.get("rest_vem_requerer", ""),
+                "uf": st.session_state.get("rest_uf", ""),
+                "telefone": st.session_state.get("rest_telefone", ""),
+                "email": st.session_state.get("rest_email", ""),
+                "tipo_recolhimento": st.session_state.get("rest_tipo_recolhimento", "Taxa"),
+                "codigo_barras": st.session_state.get("rest_dare_codigo", ""),
+                "codigo_barras_complemento": st.session_state.get("rest_dare_complemento", ""),
                 "justificativa": st.session_state.get("rest_justificativa", ""),
-                "titular": st.session_state.get("rest_conta_titular", ""),
-                "conta_cpf": st.session_state.get("rest_conta_cpf", ""),
                 "banco": st.session_state.get("rest_conta_banco", ""),
                 "agencia": st.session_state.get("rest_conta_agencia", ""),
-                "conta_corrente": st.session_state.get("rest_conta_corrente", ""),
-                "numero_banco": st.session_state.get("rest_conta_numero_banco", ""),
-                "tipo": st.session_state.get("rest_conta_tipo", ""),
-                "codigo_barras": st.session_state.get("rest_dare_codigo", ""),
-                "declaracao": st.session_state.get("rest_declaracao", ""),
-                "local": st.session_state.get("rest_local", ""),
-                "data": st.session_state.get("rest_data", datetime.today()).strftime("%d/%m/%Y"),
+                "agencia_dv": st.session_state.get("rest_conta_agencia_dv", ""),
+                "conta": st.session_state.get("rest_conta", ""),
+                "conta_dv": st.session_state.get("rest_conta_dv", ""),
+                "titular": st.session_state.get("rest_conta_titular", ""),
+                "cpf_titular": st.session_state.get("rest_conta_cpf_titular", ""),
+                "local_data": (
+                    f"{st.session_state.get('rest_local', '')}, "
+                    f"{st.session_state.get('rest_data', datetime.today()).strftime('%d/%m/%Y')}"
+                ).strip(", "),
             }
-            pdf_bytes = build_pdf_restituicao(data, logo_path)
+
+            pdf_bytes = build_pdf_restituicao(data)
             st.session_state["restituicao_pdf"] = pdf_bytes
 
             output_dir = Path(__file__).resolve().parents[1] / "pdf"
@@ -283,13 +299,13 @@ def render_restituicao():
             st.success("PDF gerado e salvo.")
 
         if "restituicao_pdf" in st.session_state:
-            st.markdown("### Pagina de impressao")
+            st.markdown("### Página de impressão")
             pdf_bytes = st.session_state["restituicao_pdf"]
             try:
                 st.pdf(pdf_bytes)
             except StreamlitAPIException:
                 st.info(
-                    "Pre-visualizacao de PDF indisponivel neste ambiente. "
+                    "Pré-visualização de PDF indisponível neste ambiente. "
                     "Para habilitar, instale: pip install streamlit[pdf]"
                 )
             st.download_button(
