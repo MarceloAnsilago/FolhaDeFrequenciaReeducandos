@@ -241,12 +241,12 @@ def render_restituicao():
             with col_ag:
                 st.text_input("Agência", key="rest_conta_agencia")
             with col_ag_dv:
-                st.text_input("Dígito verificador da agência", key="rest_conta_agencia_dv")
+                st.text_input("DV agência", key="rest_conta_agencia_dv")
             col_conta, col_conta_dv = st.columns([3, 1])
             with col_conta:
                 st.text_input("Conta", key="rest_conta")
             with col_conta_dv:
-                st.text_input("Dígito verificador da conta", key="rest_conta_dv")
+                st.text_input("DV conta", key="rest_conta_dv")
             st.text_input("Titular da conta", key="rest_conta_titular")
             st.text_input("CPF do titular", key="rest_conta_cpf_titular")
 
