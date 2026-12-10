@@ -356,20 +356,239 @@ def _render_form_2o_titular(cfg: dict):
         )
 
 
+
 # ---------------------------------------------------------------------------
-# Página: cada formulário é habilitado por um checkbox
+# Anexo IV da IN 25/2024/IDARON-GAB - Requerimento de credenciamento de autorizado
+# ---------------------------------------------------------------------------
+
+PODERES_ESPECIFICOS = [
+    "Emitir GTA abate;",
+    "Emitir GTA de outras finalidades;",
+    "Declarar rebanhos;",
+    "Declarar vacinações;",
+    "Emitir Declaração de Óbito, Desaparecimento e Reaparecimento;",
+    "Emitir TTRB (Termo de Transferência de Responsabilidade de Bovídeo) destinado a terceiros;",
+    "Emitir Declaração Cadastral e solicitar Saldo e Extrato da(s) Exploração(ões);",
+    "Realizar cadastro de marca de bovídeo;",
+    "Realizar atualização cadastral (Pessoa Física e Estabelecimento);",
+]
+
+TEXTO_CREDENCIAMENTO = (
+    "O requerente acima qualificado vem requerer o cadastramento do representante indicado, "
+    "que realizará sua representação em relação ao objeto indicado, limite dos poderes "
+    "assinalados e observado o período de vigência do presente credenciamento. Esse "
+    "requerimento poderá ser revogado formalmente a qualquer momento."
+)
+
+
+def _marca(marcado: bool) -> str:
+    return "( X )" if marcado else "(   )"
+
+
+def build_pdf_credenciamento_autorizado(d: dict) -> bytes:
+    buffer = BytesIO()
+    page_width, _ = A4
+    largura = page_width - 2 * MARGEM
+    c = canvas.Canvas(buffer, pagesize=A4)
+    x = MARGEM
+
+    y = _desenhar_cabecalho(c)
+    y = _titulo(c, y, "ANEXO IV DA INSTRUÇÃO NORMATIVA N. 25/2024/IDARON-GAB")
+    y = _titulo(c, y, "REQUERIMENTO DE CREDENCIAMENTO DE AUTORIZADO")
+    y -= 2 * mm
+
+    y = _titulo(c, y, "QUALIFICAÇÃO DO TITULAR DA EXPLORAÇÃO AGROPECUÁRIA", 11)
+    y = _campo(c, x, y, "Requerente:", d.get("tit_nome", ""), largura)
+    y = _campo(c, x, y, "Endereço:", d.get("tit_endereco", ""), largura)
+    y_linha = y
+    _campo(c, x, y_linha, "CPF:", d.get("tit_cpf", ""), largura / 2)
+    y = _campo(c, x + largura / 2, y_linha, "RG:", d.get("tit_rg", ""), largura / 2)
+    y -= 2 * mm
+
+    y = _titulo(c, y, "QUALIFICAÇÃO DO(A) AUTORIZADO(A) A SER CREDENCIADO(A)", 11)
+    y = _campo(c, x, y, "Autorizado(a):", d.get("aut_nome", ""), largura)
+    y = _campo(c, x, y, "Endereço:", d.get("aut_endereco", ""), largura)
+    y_linha = y
+    _campo(c, x, y_linha, "CPF:", d.get("aut_cpf", ""), largura / 2)
+    y = _campo(c, x + largura / 2, y_linha, "RG:", d.get("aut_rg", ""), largura / 2)
+    y = _campo(c, x, y, "Exploração(ões) contemplada(s):", d.get("exploracoes", ""), largura)
+    y -= 1 * mm
+
+    c.setFont("Helvetica-Bold", 11)
+    c.drawString(x, y, f"{_marca(d.get('poderes_gerais'))} PODERES GERAIS (Todos os atos abaixo descritos)")
+    y -= 7 * mm
+    c.drawString(x, y, "PODERES ESPECÍFICOS:")
+    y -= 6 * mm
+
+    marcados = d.get("poderes", [False] * len(PODERES_ESPECIFICOS))
+    recuo = stringWidth("9. ( X )  ", "Helvetica", 10.5)
+    for i, (poder, marcado) in enumerate(zip(PODERES_ESPECIFICOS, marcados), start=1):
+        c.setFont("Helvetica", 10.5)
+        c.drawString(x, y, f"{i}. {_marca(marcado)}")
+        for linha in _wrap_text(poder, "Helvetica", 10.5, largura - recuo):
+            c.drawString(x + recuo, y, linha)
+            y -= 4.8 * mm
+    y -= 2 * mm
+
+    c.setFont("Helvetica-Bold", 11)
+    c.drawString(x, y, "Vigência:")
+    c.setFont("Helvetica", 11)
+    ate = d.get("vigencia_ate", "")
+    c.drawString(
+        x + stringWidth("Vigência: ", "Helvetica-Bold", 11), y,
+        f"{_marca(not ate)} Período indeterminado     {_marca(bool(ate))} Até: {ate or '____/____/________'}",
+    )
+    y -= 7 * mm
+
+    c.setFont("Helvetica", 11)
+    for linha in _wrap_text(TEXTO_CREDENCIAMENTO, "Helvetica", 11, largura):
+        c.drawString(x, y, linha)
+        y -= 5.5 * mm
+    y -= 2 * mm
+
+    c.drawRightString(page_width - MARGEM, y, d.get("local_data", ""))
+    y -= 16 * mm
+
+    # Requerente e representante lado a lado; agente público centralizado abaixo
+    meia = largura / 2
+    c.setLineWidth(0.6)
+    c.setFont("Helvetica", 10.5)
+    for i, rotulo in enumerate(["Assinatura do Requerente", "Assinatura do Representante Credenciado"]):
+        centro = x + meia * i + meia / 2
+        c.line(centro - meia / 2 + 4 * mm, y, centro + meia / 2 - 4 * mm, y)
+        c.drawCentredString(centro, y - 5 * mm, rotulo)
+    y -= 20 * mm
+    _assinatura(c, y, "Carimbo e assinatura do agente público")
+
+    _desenhar_rodape(c)
+
+    c.showPage()
+    c.save()
+    buffer.seek(0)
+    return buffer.read()
+
+
+def _render_form_credenciamento():
+    p = "rsa"
+    st.markdown("### Requerimento de credenciamento de autorizado")
+    st.caption("Anexo IV da Instrução Normativa n. 25/2024/IDARON-GAB")
+    st.session_state.setdefault(f"{p}_show_page", False)
+    st.session_state.setdefault(f"{p}_page_data", {})
+
+    with st.form(f"form_{p}"):
+        st.markdown("**Qualificação do titular da exploração agropecuária**")
+        st.text_input("Requerente", key=f"{p}_tit_nome")
+        st.text_input("Endereço", key=f"{p}_tit_endereco")
+        col1, col2 = st.columns(2)
+        with col1:
+            st.text_input("CPF", key=f"{p}_tit_cpf")
+        with col2:
+            st.text_input("RG", key=f"{p}_tit_rg")
+
+        st.markdown("---")
+        st.markdown("**Qualificação do(a) autorizado(a) a ser credenciado(a)**")
+        st.text_input("Autorizado(a)", key=f"{p}_aut_nome")
+        st.text_input("Endereço", key=f"{p}_aut_endereco")
+        col3, col4 = st.columns(2)
+        with col3:
+            st.text_input("CPF", key=f"{p}_aut_cpf")
+        with col4:
+            st.text_input("RG", key=f"{p}_aut_rg")
+        st.text_area("Exploração(ões) contemplada(s)", key=f"{p}_exploracoes", height=68)
+
+        st.markdown("---")
+        st.markdown("**Poderes** (marque quantos forem necessários)")
+        st.checkbox("PODERES GERAIS (todos os atos abaixo descritos)", key=f"{p}_poderes_gerais")
+        st.markdown("**Poderes específicos**")
+        for i, poder in enumerate(PODERES_ESPECIFICOS, start=1):
+            st.checkbox(f"{i}. {poder.rstrip(';')}", key=f"{p}_poder_{i}")
+
+        st.markdown("---")
+        col5, col6 = st.columns(2)
+        with col5:
+            st.radio(
+                "Vigência", ["Período indeterminado", "Até a data"],
+                key=f"{p}_vigencia_tipo",
+            )
+        with col6:
+            st.date_input(
+                "Até (se aplicável)", key=f"{p}_vigencia_ate", value=None, format="DD/MM/YYYY",
+            )
+        col7, col8 = st.columns(2)
+        with col7:
+            st.text_input("Local", key=f"{p}_local")
+        with col8:
+            st.date_input("Data", key=f"{p}_data", value=_hoje(), format="DD/MM/YYYY")
+
+        submitted = st.form_submit_button("Gerar")
+
+    if submitted:
+        ss = st.session_state
+
+        def txt(campo):
+            return (ss.get(f"{p}_{campo}") or "").strip()
+
+        ate = ss.get(f"{p}_vigencia_ate")
+        if ss.get(f"{p}_vigencia_tipo") == "Até a data" and ate:
+            vigencia_ate = ate.strftime("%d/%m/%Y")
+        else:
+            vigencia_ate = ""
+            if ss.get(f"{p}_vigencia_tipo") == "Até a data":
+                st.warning("Vigência 'Até a data' sem data informada: o documento sairá como período indeterminado.")
+        local = txt("local")
+        data_valor = ss.get(f"{p}_data") or _hoje()
+
+        ss[f"{p}_page_data"] = {
+            "tit_nome": txt("tit_nome").upper(),
+            "tit_endereco": txt("tit_endereco"),
+            "tit_cpf": txt("tit_cpf"),
+            "tit_rg": txt("tit_rg"),
+            "aut_nome": txt("aut_nome").upper(),
+            "aut_endereco": txt("aut_endereco"),
+            "aut_cpf": txt("aut_cpf"),
+            "aut_rg": txt("aut_rg"),
+            "exploracoes": " ".join(txt("exploracoes").split()),
+            "poderes_gerais": bool(ss.get(f"{p}_poderes_gerais")),
+            "poderes": [bool(ss.get(f"{p}_poder_{i}")) for i in range(1, len(PODERES_ESPECIFICOS) + 1)],
+            "vigencia_ate": vigencia_ate,
+            "local_data": f"{local + ', ' if local else ''}{_data_extenso(data_valor)}.",
+        }
+        ss[f"{p}_show_page"] = True
+
+    if st.session_state.get(f"{p}_show_page"):
+        st.markdown("#### Página de impressão")
+        pdf_bytes = build_pdf_credenciamento_autorizado(st.session_state[f"{p}_page_data"])
+        try:
+            st.pdf(pdf_bytes)
+        except StreamlitAPIException:
+            st.info(
+                "Pré-visualização de PDF indisponível neste ambiente. "
+                "Para habilitar, instale: pip install streamlit[pdf]"
+            )
+        st.download_button(
+            "Baixar PDF",
+            data=pdf_bytes,
+            file_name="requerimento_credenciamento_autorizado.pdf",
+            mime="application/pdf",
+            key=f"{p}_download",
+        )
+
+
+# ---------------------------------------------------------------------------
+# Página: um checkbox por formulário (apenas um marcado por vez)
 # ---------------------------------------------------------------------------
 
 FORMULARIOS = [
-    ("rsc_chk_conjuge", ANEXO_CONJUGE),
-    ("rsv_chk_convivente", ANEXO_CONVIVENTE),
+    ("rsc_chk_conjuge", ANEXO_CONJUGE["titulo_form"], lambda: _render_form_2o_titular(ANEXO_CONJUGE)),
+    ("rsv_chk_convivente", ANEXO_CONVIVENTE["titulo_form"], lambda: _render_form_2o_titular(ANEXO_CONVIVENTE)),
+    ("rsa_chk_credenciamento", "Requerimento de credenciamento de autorizado", _render_form_credenciamento),
 ]
 
 
 def _manter_um_marcado(chave_marcada: str):
     """Ao marcar um checkbox, desmarca os demais (um formulário por vez)."""
     if st.session_state.get(chave_marcada):
-        for chave, _ in FORMULARIOS:
+        for chave, _, _ in FORMULARIOS:
             if chave != chave_marcada:
                 st.session_state[chave] = False
 
@@ -379,13 +598,10 @@ def render_cadastro_representantes_siga():
     with col_meio:
         st.markdown("## Cadastro de representantes no SIGA")
         st.caption("Selecione o formulário que deseja preencher.")
-        for chave, cfg in FORMULARIOS:
-            st.checkbox(
-                cfg["titulo_form"], key=chave,
-                on_change=_manter_um_marcado, args=(chave,),
-            )
+        for chave, rotulo, _ in FORMULARIOS:
+            st.checkbox(rotulo, key=chave, on_change=_manter_um_marcado, args=(chave,))
 
-        for chave, cfg in FORMULARIOS:
+        for chave, _, render_form in FORMULARIOS:
             if st.session_state.get(chave):
                 st.markdown("---")
-                _render_form_2o_titular(cfg)
+                render_form()
