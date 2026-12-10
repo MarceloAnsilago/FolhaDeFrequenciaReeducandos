@@ -468,6 +468,20 @@ def build_pdf_credenciamento_autorizado(d: dict) -> bytes:
     return buffer.read()
 
 
+def _aplicar_poderes_gerais(p: str):
+    """Poderes gerais marca/desmarca todos os poderes específicos."""
+    marcado = bool(st.session_state.get(f"{p}_poderes_gerais"))
+    for i in range(1, len(PODERES_ESPECIFICOS) + 1):
+        st.session_state[f"{p}_poder_{i}"] = marcado
+
+
+def _sincronizar_poderes_gerais(p: str):
+    """Poderes gerais fica marcado só quando todos os específicos estão marcados."""
+    st.session_state[f"{p}_poderes_gerais"] = all(
+        st.session_state.get(f"{p}_poder_{i}") for i in range(1, len(PODERES_ESPECIFICOS) + 1)
+    )
+
+
 def _render_form_credenciamento():
     p = "rsa"
     st.markdown("### Requerimento de credenciamento de autorizado")
@@ -475,7 +489,8 @@ def _render_form_credenciamento():
     st.session_state.setdefault(f"{p}_show_page", False)
     st.session_state.setdefault(f"{p}_page_data", {})
 
-    with st.form(f"form_{p}"):
+    # Sem st.form: os checkboxes de poderes precisam de on_change (não permitido dentro de form)
+    with st.container(border=True):
         st.markdown("**Qualificação do titular da exploração agropecuária**")
         st.text_input("Requerente", key=f"{p}_tit_nome")
         st.text_input("Endereço", key=f"{p}_tit_endereco")
@@ -498,10 +513,16 @@ def _render_form_credenciamento():
 
         st.markdown("---")
         st.markdown("**Poderes** (marque quantos forem necessários)")
-        st.checkbox("PODERES GERAIS (todos os atos abaixo descritos)", key=f"{p}_poderes_gerais")
+        st.checkbox(
+            "PODERES GERAIS (todos os atos abaixo descritos)", key=f"{p}_poderes_gerais",
+            on_change=_aplicar_poderes_gerais, args=(p,),
+        )
         st.markdown("**Poderes específicos**")
         for i, poder in enumerate(PODERES_ESPECIFICOS, start=1):
-            st.checkbox(f"{i}. {poder.rstrip(';')}", key=f"{p}_poder_{i}")
+            st.checkbox(
+                f"{i}. {poder.rstrip(';')}", key=f"{p}_poder_{i}",
+                on_change=_sincronizar_poderes_gerais, args=(p,),
+            )
 
         st.markdown("---")
         col5, col6 = st.columns(2)
@@ -520,7 +541,7 @@ def _render_form_credenciamento():
         with col8:
             st.date_input("Data", key=f"{p}_data", value=_hoje(), format="DD/MM/YYYY")
 
-        submitted = st.form_submit_button("Gerar")
+        submitted = st.button("Gerar", key=f"{p}_gerar")
 
     if submitted:
         ss = st.session_state
@@ -528,7 +549,7 @@ def _render_form_credenciamento():
         def txt(campo):
             return (ss.get(f"{p}_{campo}") or "").strip()
 
-        ate = ss.get(f"{p}_vigencia_ate")
+        ate =ss.get(f"{p}_vigencia_ate")
         if ss.get(f"{p}_vigencia_tipo") == "Até a data" and ate:
             vigencia_ate = ate.strftime("%d/%m/%Y")
         else:
