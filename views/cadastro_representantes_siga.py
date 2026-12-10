@@ -232,9 +232,9 @@ def build_pdf_requerimento_2o_titular(cfg: dict, d: dict) -> bytes:
     c.drawRightString(page_width - MARGEM, y, d.get("local_data", ""))
     y -= 18 * mm
 
-    y = _assinatura(c, y, "Assinatura do Requerente")
+    y = _assinatura(c, y, d.get("tit_nome") or "Assinatura do Requerente")
     y -= 15 * mm
-    _assinatura(c, y, f"Assinatura do {cfg['pessoa']}")
+    _assinatura(c, y, d.get("conj_nome") or f"Assinatura do {cfg['pessoa']}")
 
     _desenhar_rodape(c)
 
@@ -497,9 +497,17 @@ def build_pdf_autorizado(cfg: dict, d: dict) -> bytes:
     meia = largura / 2
     c.setLineWidth(0.6)
     c.setFont("Helvetica", 10.5)
-    for i, rotulo in enumerate(["Assinatura do Requerente", "Assinatura do Representante Credenciado"]):
+    rotulos = [
+        d.get("tit_nome") or "Assinatura do Requerente",
+        d.get("aut_nome") or "Assinatura do Representante Credenciado",
+    ]
+    for i, rotulo in enumerate(rotulos):
         centro = x + meia * i + meia / 2
         c.line(centro - meia / 2 + 4 * mm, y, centro + meia / 2 - 4 * mm, y)
+        tamanho = 10.5
+        while tamanho > 7 and stringWidth(rotulo, "Helvetica", tamanho) > meia - 8 * mm:
+            tamanho -= 0.5
+        c.setFont("Helvetica", tamanho)
         c.drawCentredString(centro, y - 5 * mm, rotulo)
     y -= 20 * mm
     _assinatura(c, y, "Carimbo e assinatura do agente público")
