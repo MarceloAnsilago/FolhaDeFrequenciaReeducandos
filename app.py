@@ -4,6 +4,7 @@ from streamlit_option_menu import option_menu
 from services.constants import DEFAULTS
 from views.autorizacao_viagem_manual import render_autorizacao_viagem_manual
 from views.cadastro_emissao_gta import render_cadastro_emissao_gta
+from views.cadastro_representantes_siga import render_cadastro_representantes_siga
 from views.cedula_avaliacao import render_cedula_avaliacao
 from views.declaracao_cadastral_suinos import render_declaracao_cadastral_suinos
 from views.declaracao_nada_consta import render_declaracao_nada_consta
@@ -74,6 +75,7 @@ with st.sidebar:
             "Autorização de viagem manual",
             "FAI vazio sanitário",
             "Cédula de Avaliação de Atendimento",
+            "Cadastro representantes no SIGA",
         ],
         icons=[
             "file-earmark-text",
@@ -90,6 +92,7 @@ with st.sidebar:
             "car-front",
             "clipboard2-check",
             "clipboard-check",
+            "people",
         ],
         menu_icon="cast",
         default_index=0,
@@ -128,5 +131,7 @@ elif destino == "Autorização de viagem manual":
     render_autorizacao_viagem_manual()
 elif destino == "FAI vazio sanitário":
     render_fai_vazio_sanitario()
-else:
+elif destino == "Cédula de Avaliação de Atendimento":
     render_cedula_avaliacao()
+else:
+    render_cadastro_representantes_siga()
