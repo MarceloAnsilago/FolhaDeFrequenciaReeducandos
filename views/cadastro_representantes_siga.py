@@ -366,13 +366,24 @@ FORMULARIOS = [
 ]
 
 
+def _manter_um_marcado(chave_marcada: str):
+    """Ao marcar um checkbox, desmarca os demais (um formulário por vez)."""
+    if st.session_state.get(chave_marcada):
+        for chave, _ in FORMULARIOS:
+            if chave != chave_marcada:
+                st.session_state[chave] = False
+
+
 def render_cadastro_representantes_siga():
     _, col_meio, _ = st.columns([0.1, 8, 0.1])
     with col_meio:
         st.markdown("## Cadastro de representantes no SIGA")
-        st.caption("Selecione os formulários que deseja preencher.")
+        st.caption("Selecione o formulário que deseja preencher.")
         for chave, cfg in FORMULARIOS:
-            st.checkbox(cfg["titulo_form"], key=chave)
+            st.checkbox(
+                cfg["titulo_form"], key=chave,
+                on_change=_manter_um_marcado, args=(chave,),
+            )
 
         for chave, cfg in FORMULARIOS:
             if st.session_state.get(chave):
