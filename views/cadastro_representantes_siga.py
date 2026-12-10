@@ -105,7 +105,7 @@ def _campo(c: canvas.Canvas, x: float, y: float, rotulo: str, valor: str, largur
     c.setFont("Helvetica-Bold", 11)
     c.drawString(x, y, rotulo)
     x_valor = x + stringWidth(rotulo, "Helvetica-Bold", 11) + 1.5 * mm
-    linhas = _wrap_text(valor or "", "Helvetica", 11, x + largura - x_valor)
+    linhas = _wrap_text(valor or "", "Helvetica", 11, x + largura - x_valor) or [""]
     c.setFont("Helvetica", 11)
     for linha in linhas:
         c.drawString(x_valor, y, linha)
