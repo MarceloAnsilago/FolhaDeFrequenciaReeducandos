@@ -123,21 +123,63 @@ def _assinatura(c: canvas.Canvas, y: float, rotulo: str) -> float:
     return y
 
 
+
 # ---------------------------------------------------------------------------
-# Anexo I da IN 25/2024/IDARON-GAB - Requerimento de cadastro de cônjuge
+# Anexos da IN 25/2024/IDARON-GAB - requerimentos de cadastro de 2º titular
 # ---------------------------------------------------------------------------
 
-TEXTO_REQUERIMENTO_CONJUGE = (
-    "O produtor acima qualificado vem requerer o cadastramento de seu cônjuge (conforme "
-    "Certidão de Casamento em anexo), como segundo titular da(s) exploração(ões) "
-    "agropecuária(s) acima indicada(s), servindo o presente requerimento como instrumento de "
-    "anuência e responsabilidade de ambos, que ficam solidariamente responsáveis pela "
-    "ocorrência de ilícitos de qualquer natureza relacionados à(s) exploração(ões) "
-    "agropecuária(s)."
-)
+NOTA_PADRAO = "Informação sobre a existência de 2º titular eventualmente já cadastrado."
+
+ANEXO_CONJUGE = {
+    "prefixo": "rsc",
+    "anexo": "ANEXO I DA INSTRUÇÃO NORMATIVA N. 25/2024/IDARON-GAB",
+    "subtitulo": "REQUERIMENTO DE CADASTRO DE CÔNJUGE (2º Titular)",
+    "titulo_form": "Requerimento de cadastro de cônjuge (2º titular)",
+    "caption": "Anexo I da Instrução Normativa n. 25/2024/IDARON-GAB",
+    "secao_2": "QUALIFICAÇÃO DO CÔNJUGE DO TITULAR DA EXPLORAÇÃO AGROPECUÁRIA",
+    "secao_2_form": "Qualificação do cônjuge do titular",
+    "pessoa": "Cônjuge",
+    "rotulo_data": "Data do Casamento:",
+    "rotulo_data_form": "Data do casamento",
+    "tem_regime_bens": True,
+    "estado_civil": "Casado",
+    "texto": (
+        "O produtor acima qualificado vem requerer o cadastramento de seu cônjuge (conforme "
+        "Certidão de Casamento em anexo), como segundo titular da(s) exploração(ões) "
+        "agropecuária(s) acima indicada(s), servindo o presente requerimento como instrumento de "
+        "anuência e responsabilidade de ambos, que ficam solidariamente responsáveis pela "
+        "ocorrência de ilícitos de qualquer natureza relacionados à(s) exploração(ões) "
+        "agropecuária(s)."
+    ),
+    "arquivo": "requerimento_cadastro_conjuge.pdf",
+}
+
+ANEXO_CONVIVENTE = {
+    "prefixo": "rsv",
+    "anexo": "ANEXO II DA INSTRUÇÃO NORMATIVA N. 25/2024/IDARON-GAB",
+    "subtitulo": "REQUERIMENTO DE CADASTRO DE CONVIVENTE (2º Titular)",
+    "titulo_form": "Requerimento de cadastro de convivente (2º titular)",
+    "caption": "Anexo II da Instrução Normativa n. 25/2024/IDARON-GAB",
+    "secao_2": "QUALIFICAÇÃO DO CONVIVENTE: TITULAR DA EXP. AGROPECUÁRIA",
+    "secao_2_form": "Qualificação do convivente",
+    "pessoa": "Convivente",
+    "rotulo_data": "Data da União Estável/Convivente:",
+    "rotulo_data_form": "Data da união estável",
+    "tem_regime_bens": False,
+    "estado_civil": "União Estável/Convivente",
+    "texto": (
+        "O requerente acima qualificado vem declarar que constituiu união estável com o "
+        "convivente supramencionado e requerer o seu cadastramento, assim reconhecido no presente "
+        "termo, o qual será o segundo titular da(s) exploração(ões) agropecuária(s) acima "
+        "indicada(s), servindo o presente requerimento como instrumento de anuência e "
+        "responsabilidade de ambos, que são solidariamente responsáveis pela ocorrência de "
+        "ilícitos de qualquer natureza relacionados à(s) exploração(ões) agropecuária(s)."
+    ),
+    "arquivo": "requerimento_cadastro_convivente.pdf",
+}
 
 
-def build_pdf_cadastro_conjuge(d: dict) -> bytes:
+def build_pdf_requerimento_2o_titular(cfg: dict, d: dict) -> bytes:
     buffer = BytesIO()
     page_width, _ = A4
     largura = page_width - 2 * MARGEM
@@ -145,8 +187,8 @@ def build_pdf_cadastro_conjuge(d: dict) -> bytes:
     x = MARGEM
 
     y = _desenhar_cabecalho(c)
-    y = _titulo(c, y, "ANEXO I DA INSTRUÇÃO NORMATIVA N. 25/2024/IDARON-GAB")
-    y = _titulo(c, y, "REQUERIMENTO DE CADASTRO DE CÔNJUGE (2º Titular)")
+    y = _titulo(c, y, cfg["anexo"])
+    y = _titulo(c, y, cfg["subtitulo"])
     y -= 3 * mm
 
     y = _titulo(c, y, "QUALIFICAÇÃO DO TITULAR DA EXPLORAÇÃO AGROPECUÁRIA", 11)
@@ -156,14 +198,17 @@ def build_pdf_cadastro_conjuge(d: dict) -> bytes:
     y_linha = y
     _campo(c, x, y_linha, "CPF:", d.get("tit_cpf", ""), largura / 2)
     y = _campo(c, x + largura / 2, y_linha, "RG:", d.get("tit_rg", ""), largura / 2)
-    y_linha = y
-    _campo(c, x, y_linha, "Data do Casamento:", d.get("data_casamento", ""), largura / 2)
-    y = _campo(c, x + largura / 2, y_linha, "Regime de bens:", d.get("regime_bens", ""), largura / 2)
+    if cfg["tem_regime_bens"]:
+        y_linha = y
+        _campo(c, x, y_linha, cfg["rotulo_data"], d.get("data_uniao", ""), largura / 2)
+        y = _campo(c, x + largura / 2, y_linha, "Regime de bens:", d.get("regime_bens", ""), largura / 2)
+    else:
+        y = _campo(c, x, y, cfg["rotulo_data"], d.get("data_uniao", ""), largura)
     y -= 4 * mm
 
-    y = _titulo(c, y, "QUALIFICAÇÃO DO CÔNJUGE DO TITULAR DA EXPLORAÇÃO AGROPECUÁRIA", 11)
+    y = _titulo(c, y, cfg["secao_2"], 11)
     y -= 1 * mm
-    y = _campo(c, x, y, "Cônjuge:", d.get("conj_nome", ""), largura)
+    y = _campo(c, x, y, f"{cfg['pessoa']}:", d.get("conj_nome", ""), largura)
     y = _campo(c, x, y, "Endereço:", d.get("conj_endereco", ""), largura)
     y_linha = y
     _campo(c, x, y_linha, "CPF:", d.get("conj_cpf", ""), largura / 2)
@@ -175,16 +220,12 @@ def build_pdf_cadastro_conjuge(d: dict) -> bytes:
     y = _campo(c, x, y, "Estado Civil:", d.get("estado_civil", ""), largura)
 
     c.setFont("Helvetica", 11)
-    for linha in _wrap_text(TEXTO_REQUERIMENTO_CONJUGE, "Helvetica", 11, largura):
+    for linha in _wrap_text(cfg["texto"], "Helvetica", 11, largura):
         c.drawString(x, y, linha)
         y -= 5.5 * mm
     y -= 4 * mm
 
-    y = _campo(
-        c, x, y, "Nota:",
-        d.get("nota") or "Informação sobre a existência de 2º titular eventualmente já cadastrado.",
-        largura,
-    )
+    y = _campo(c, x, y, "Nota:", d.get("nota") or NOTA_PADRAO, largura)
     y -= 4 * mm
 
     c.setFont("Helvetica", 11)
@@ -193,7 +234,7 @@ def build_pdf_cadastro_conjuge(d: dict) -> bytes:
 
     y = _assinatura(c, y, "Assinatura do Requerente")
     y -= 15 * mm
-    _assinatura(c, y, "Assinatura do Cônjuge")
+    _assinatura(c, y, f"Assinatura do {cfg['pessoa']}")
 
     _desenhar_rodape(c)
 
@@ -203,91 +244,102 @@ def build_pdf_cadastro_conjuge(d: dict) -> bytes:
     return buffer.read()
 
 
-def _render_form_conjuge():
-    st.markdown("### Requerimento de cadastro de cônjuge (2º titular)")
-    st.caption("Anexo I da Instrução Normativa n. 25/2024/IDARON-GAB")
-    st.session_state.setdefault("rsc_show_page", False)
-    st.session_state.setdefault("rsc_page_data", {})
+def build_pdf_cadastro_conjuge(d: dict) -> bytes:
+    return build_pdf_requerimento_2o_titular(ANEXO_CONJUGE, d)
 
-    with st.form("form_cadastro_conjuge"):
+
+def build_pdf_cadastro_convivente(d: dict) -> bytes:
+    return build_pdf_requerimento_2o_titular(ANEXO_CONVIVENTE, d)
+
+
+def _render_form_2o_titular(cfg: dict):
+    p = cfg["prefixo"]
+    pessoa = cfg["pessoa"]
+    st.markdown(f"### {cfg['titulo_form']}")
+    st.caption(cfg["caption"])
+    st.session_state.setdefault(f"{p}_show_page", False)
+    st.session_state.setdefault(f"{p}_page_data", {})
+
+    with st.form(f"form_{p}"):
         st.markdown("**Qualificação do titular da exploração agropecuária**")
-        st.text_input("Requerente", key="rsc_tit_nome")
-        st.text_input("Endereço", key="rsc_tit_endereco")
+        st.text_input("Requerente", key=f"{p}_tit_nome")
+        st.text_input("Endereço", key=f"{p}_tit_endereco")
         col1, col2 = st.columns(2)
         with col1:
-            st.text_input("CPF", key="rsc_tit_cpf")
+            st.text_input("CPF", key=f"{p}_tit_cpf")
         with col2:
-            st.text_input("RG", key="rsc_tit_rg")
+            st.text_input("RG", key=f"{p}_tit_rg")
         col3, col4 = st.columns(2)
         with col3:
             st.date_input(
-                "Data do casamento", key="rsc_data_casamento", value=None,
+                cfg["rotulo_data_form"], key=f"{p}_data_uniao", value=None,
                 min_value=date(1900, 1, 1), format="DD/MM/YYYY",
             )
-        with col4:
-            st.text_input("Regime de bens", key="rsc_regime_bens")
+        if cfg["tem_regime_bens"]:
+            with col4:
+                st.text_input("Regime de bens", key=f"{p}_regime_bens")
 
         st.markdown("---")
-        st.markdown("**Qualificação do cônjuge do titular**")
-        st.text_input("Cônjuge", key="rsc_conj_nome")
-        st.checkbox("Mesmo endereço do requerente", key="rsc_conj_mesmo_endereco", value=True)
-        st.text_input("Endereço do cônjuge (se diferente)", key="rsc_conj_endereco")
+        st.markdown(f"**{cfg['secao_2_form']}**")
+        st.text_input(pessoa, key=f"{p}_conj_nome")
+        st.checkbox("Mesmo endereço do requerente", key=f"{p}_conj_mesmo_endereco", value=True)
+        st.text_input(f"Endereço do {pessoa.lower()} (se diferente)", key=f"{p}_conj_endereco")
         col5, col6 = st.columns(2)
         with col5:
-            st.text_input("CPF", key="rsc_conj_cpf")
+            st.text_input("CPF", key=f"{p}_conj_cpf")
         with col6:
-            st.text_input("RG", key="rsc_conj_rg")
+            st.text_input("RG", key=f"{p}_conj_rg")
 
         st.markdown("---")
-        st.text_area("Exploração(ões) contemplada(s)", key="rsc_exploracoes", height=80)
-        st.text_input("Estado civil", key="rsc_estado_civil", value="Casado")
+        st.text_area("Exploração(ões) contemplada(s)", key=f"{p}_exploracoes", height=80)
+        st.text_input("Estado civil", key=f"{p}_estado_civil", value=cfg["estado_civil"])
         st.text_area(
             "Nota (2º titular eventualmente já cadastrado)",
-            key="rsc_nota",
-            placeholder="Informação sobre a existência de 2º titular eventualmente já cadastrado.",
+            key=f"{p}_nota",
+            placeholder=NOTA_PADRAO,
             height=68,
         )
         col7, col8 = st.columns(2)
         with col7:
-            st.text_input("Local", key="rsc_local")
+            st.text_input("Local", key=f"{p}_local")
         with col8:
-            st.date_input("Data", key="rsc_data", value=_hoje(), format="DD/MM/YYYY")
+            st.date_input("Data", key=f"{p}_data", value=_hoje(), format="DD/MM/YYYY")
 
         submitted = st.form_submit_button("Gerar")
 
     if submitted:
         ss = st.session_state
 
-        def txt(chave):
-            return (ss.get(chave) or "").strip()
+        def txt(campo):
+            return (ss.get(f"{p}_{campo}") or "").strip()
 
-        data_casamento = ss.get("rsc_data_casamento")
-        tit_endereco = txt("rsc_tit_endereco")
-        conj_endereco = tit_endereco if ss.get("rsc_conj_mesmo_endereco") else txt("rsc_conj_endereco")
-        local = txt("rsc_local")
-        data_valor = ss.get("rsc_data") or _hoje()
+        data_uniao = ss.get(f"{p}_data_uniao")
+        tit_endereco = txt("tit_endereco")
+        conj_endereco = tit_endereco if ss.get(f"{p}_conj_mesmo_endereco") else txt("conj_endereco")
+        local = txt("local")
+        data_valor = ss.get(f"{p}_data") or _hoje()
 
-        ss["rsc_page_data"] = {
-            "tit_nome": txt("rsc_tit_nome").upper(),
+        ss[f"{p}_page_data"] = {
+            "tit_nome": txt("tit_nome").upper(),
             "tit_endereco": tit_endereco,
-            "tit_cpf": txt("rsc_tit_cpf"),
-            "tit_rg": txt("rsc_tit_rg"),
-            "data_casamento": data_casamento.strftime("%d/%m/%Y") if data_casamento else "",
-            "regime_bens": txt("rsc_regime_bens"),
-            "conj_nome": txt("rsc_conj_nome").upper(),
+            "tit_cpf": txt("tit_cpf"),
+            "tit_rg": txt("tit_rg"),
+            "data_uniao": data_uniao.strftime("%d/%m/%Y") if data_uniao else "",
+            "regime_bens": txt("regime_bens"),
+            "conj_nome": txt("conj_nome").upper(),
             "conj_endereco": conj_endereco,
-            "conj_cpf": txt("rsc_conj_cpf"),
-            "conj_rg": txt("rsc_conj_rg"),
-            "exploracoes": " ".join(txt("rsc_exploracoes").split()),
-            "estado_civil": txt("rsc_estado_civil"),
-            "nota": " ".join(txt("rsc_nota").split()),
+            "conj_cpf": txt("conj_cpf"),
+            "conj_rg": txt("conj_rg"),
+            "exploracoes": " ".join(txt("exploracoes").split()),
+            "estado_civil": txt("estado_civil"),
+            "nota": " ".join(txt("nota").split()),
             "local_data": f"{local + ', ' if local else ''}{_data_extenso(data_valor)}.",
         }
-        ss["rsc_show_page"] = True
+        ss[f"{p}_show_page"] = True
 
-    if st.session_state.get("rsc_show_page"):
+    if st.session_state.get(f"{p}_show_page"):
         st.markdown("#### Página de impressão")
-        pdf_bytes = build_pdf_cadastro_conjuge(st.session_state["rsc_page_data"])
+        pdf_bytes = build_pdf_requerimento_2o_titular(cfg, st.session_state[f"{p}_page_data"])
         try:
             st.pdf(pdf_bytes)
         except StreamlitAPIException:
@@ -298,8 +350,9 @@ def _render_form_conjuge():
         st.download_button(
             "Baixar PDF",
             data=pdf_bytes,
-            file_name="requerimento_cadastro_conjuge.pdf",
+            file_name=cfg["arquivo"],
             mime="application/pdf",
+            key=f"{p}_download",
         )
 
 
@@ -308,7 +361,8 @@ def _render_form_conjuge():
 # ---------------------------------------------------------------------------
 
 FORMULARIOS = [
-    ("rsc_chk_conjuge", "Requerimento de cadastro de cônjuge (2º titular)", _render_form_conjuge),
+    ("rsc_chk_conjuge", ANEXO_CONJUGE),
+    ("rsv_chk_convivente", ANEXO_CONVIVENTE),
 ]
 
 
@@ -317,10 +371,10 @@ def render_cadastro_representantes_siga():
     with col_meio:
         st.markdown("## Cadastro de representantes no SIGA")
         st.caption("Selecione os formulários que deseja preencher.")
-        for chave, rotulo, _ in FORMULARIOS:
-            st.checkbox(rotulo, key=chave)
+        for chave, cfg in FORMULARIOS:
+            st.checkbox(cfg["titulo_form"], key=chave)
 
-        for chave, _, render_form in FORMULARIOS:
+        for chave, cfg in FORMULARIOS:
             if st.session_state.get(chave):
                 st.markdown("---")
-                render_form()
+                _render_form_2o_titular(cfg)
