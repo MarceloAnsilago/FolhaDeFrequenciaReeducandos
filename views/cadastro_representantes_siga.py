@@ -357,8 +357,9 @@ def _render_form_2o_titular(cfg: dict):
 
 
 
+
 # ---------------------------------------------------------------------------
-# Anexo IV da IN 25/2024/IDARON-GAB - Requerimento de credenciamento de autorizado
+# Anexos IV e VII da IN 25/2024/IDARON-GAB - credenciamento / descredenciamento
 # ---------------------------------------------------------------------------
 
 PODERES_ESPECIFICOS = [
@@ -380,12 +381,49 @@ TEXTO_CREDENCIAMENTO = (
     "requerimento poderá ser revogado formalmente a qualquer momento."
 )
 
+ANEXO_CREDENCIAMENTO = {
+    "prefixo": "rsa",
+    "anexo": "ANEXO IV DA INSTRUÇÃO NORMATIVA N. 25/2024/IDARON-GAB",
+    "subtitulo": "REQUERIMENTO DE CREDENCIAMENTO DE AUTORIZADO",
+    "titulo_form": "Requerimento de credenciamento de autorizado",
+    "caption": "Anexo IV da Instrução Normativa n. 25/2024/IDARON-GAB",
+    "secao_2": "QUALIFICAÇÃO DO(A) AUTORIZADO(A) A SER CREDENCIADO(A)",
+    "secao_2_form": "Qualificação do(a) autorizado(a) a ser credenciado(a)",
+    # linha do "geral" no PDF: (texto, negrito)
+    "pdf_geral": ("PODERES GERAIS (Todos os atos abaixo descritos)", True),
+    "pdf_especificos": ("PODERES ESPECÍFICOS:", True),
+    "form_titulo_poderes": "**Poderes** (marque quantos forem necessários)",
+    "form_geral": "PODERES GERAIS (todos os atos abaixo descritos)",
+    "form_especificos": "**Poderes específicos**",
+    "arquivo": "requerimento_credenciamento_autorizado.pdf",
+}
+
+ANEXO_DESCREDENCIAMENTO = {
+    "prefixo": "rsd",
+    "anexo": "ANEXO VII DA INSTRUÇÃO NORMATIVA N. 25/2024/IDARON-GAB",
+    "subtitulo": "REQUERIMENTO DE DESCREDENCIAMENTO DE AUTORIZADO",
+    "titulo_form": "Requerimento de descredenciamento de autorizado",
+    "caption": "Anexo VII da Instrução Normativa n. 25/2024/IDARON-GAB",
+    "secao_2": "QUALIFICAÇÃO DO(A) AUTORIZADO(A) A SER DESCREDENCIADO(A)",
+    "secao_2_form": "Qualificação do(a) autorizado(a) a ser descredenciado(a)",
+    "pdf_geral": (
+        "Descredenciamento Total / Poderes Gerais (revogação completa de todos os poderes)", False,
+    ),
+    "pdf_especificos": (
+        "Descredenciamento Parcial (revogar apenas os poderes assinalados abaixo):", False,
+    ),
+    "form_titulo_poderes": "**Poderes a revogar** (marque quantos forem necessários)",
+    "form_geral": "Descredenciamento total / poderes gerais (revogação completa de todos os poderes)",
+    "form_especificos": "**Descredenciamento parcial** (revogar apenas os poderes assinalados)",
+    "arquivo": "requerimento_descredenciamento_autorizado.pdf",
+}
+
 
 def _marca(marcado: bool) -> str:
     return "( X )" if marcado else "(   )"
 
 
-def build_pdf_credenciamento_autorizado(d: dict) -> bytes:
+def build_pdf_autorizado(cfg: dict, d: dict) -> bytes:
     buffer = BytesIO()
     page_width, _ = A4
     largura = page_width - 2 * MARGEM
@@ -393,8 +431,8 @@ def build_pdf_credenciamento_autorizado(d: dict) -> bytes:
     x = MARGEM
 
     y = _desenhar_cabecalho(c)
-    y = _titulo(c, y, "ANEXO IV DA INSTRUÇÃO NORMATIVA N. 25/2024/IDARON-GAB")
-    y = _titulo(c, y, "REQUERIMENTO DE CREDENCIAMENTO DE AUTORIZADO")
+    y = _titulo(c, y, cfg["anexo"])
+    y = _titulo(c, y, cfg["subtitulo"])
     y -= 2 * mm
 
     y = _titulo(c, y, "QUALIFICAÇÃO DO TITULAR DA EXPLORAÇÃO AGROPECUÁRIA", 11)
@@ -405,7 +443,7 @@ def build_pdf_credenciamento_autorizado(d: dict) -> bytes:
     y = _campo(c, x + largura / 2, y_linha, "RG:", d.get("tit_rg", ""), largura / 2)
     y -= 2 * mm
 
-    y = _titulo(c, y, "QUALIFICAÇÃO DO(A) AUTORIZADO(A) A SER CREDENCIADO(A)", 11)
+    y = _titulo(c, y, cfg["secao_2"], 11)
     y = _campo(c, x, y, "Autorizado(a):", d.get("aut_nome", ""), largura)
     y = _campo(c, x, y, "Endereço:", d.get("aut_endereco", ""), largura)
     y_linha = y
@@ -414,10 +452,16 @@ def build_pdf_credenciamento_autorizado(d: dict) -> bytes:
     y = _campo(c, x, y, "Exploração(ões) contemplada(s):", d.get("exploracoes", ""), largura)
     y -= 1 * mm
 
-    c.setFont("Helvetica-Bold", 11)
-    c.drawString(x, y, f"{_marca(d.get('poderes_gerais'))} PODERES GERAIS (Todos os atos abaixo descritos)")
-    y -= 7 * mm
-    c.drawString(x, y, "PODERES ESPECÍFICOS:")
+    texto_geral, negrito_geral = cfg["pdf_geral"]
+    fonte_geral = "Helvetica-Bold" if negrito_geral else "Helvetica"
+    for linha in _wrap_text(f"{_marca(d.get('poderes_gerais'))} {texto_geral}", fonte_geral, 11, largura):
+        c.setFont(fonte_geral, 11)
+        c.drawString(x, y, linha)
+        y -= 5.5 * mm
+    y -= 1.5 * mm
+    texto_esp, negrito_esp = cfg["pdf_especificos"]
+    c.setFont("Helvetica-Bold" if negrito_esp else "Helvetica", 11)
+    c.drawString(x, y, texto_esp)
     y -= 6 * mm
 
     marcados = d.get("poderes", [False] * len(PODERES_ESPECIFICOS))
@@ -468,6 +512,14 @@ def build_pdf_credenciamento_autorizado(d: dict) -> bytes:
     return buffer.read()
 
 
+def build_pdf_credenciamento_autorizado(d: dict) -> bytes:
+    return build_pdf_autorizado(ANEXO_CREDENCIAMENTO, d)
+
+
+def build_pdf_descredenciamento_autorizado(d: dict) -> bytes:
+    return build_pdf_autorizado(ANEXO_DESCREDENCIAMENTO, d)
+
+
 def _aplicar_poderes_gerais(p: str):
     """Poderes gerais marca/desmarca todos os poderes específicos."""
     marcado = bool(st.session_state.get(f"{p}_poderes_gerais"))
@@ -482,10 +534,10 @@ def _sincronizar_poderes_gerais(p: str):
     )
 
 
-def _render_form_credenciamento():
-    p = "rsa"
-    st.markdown("### Requerimento de credenciamento de autorizado")
-    st.caption("Anexo IV da Instrução Normativa n. 25/2024/IDARON-GAB")
+def _render_form_autorizado(cfg: dict):
+    p = cfg["prefixo"]
+    st.markdown(f"### {cfg['titulo_form']}")
+    st.caption(cfg["caption"])
     st.session_state.setdefault(f"{p}_show_page", False)
     st.session_state.setdefault(f"{p}_page_data", {})
 
@@ -501,7 +553,7 @@ def _render_form_credenciamento():
             st.text_input("RG", key=f"{p}_tit_rg")
 
         st.markdown("---")
-        st.markdown("**Qualificação do(a) autorizado(a) a ser credenciado(a)**")
+        st.markdown(f"**{cfg['secao_2_form']}**")
         st.text_input("Autorizado(a)", key=f"{p}_aut_nome")
         st.text_input("Endereço", key=f"{p}_aut_endereco")
         col3, col4 = st.columns(2)
@@ -512,12 +564,12 @@ def _render_form_credenciamento():
         st.text_area("Exploração(ões) contemplada(s)", key=f"{p}_exploracoes", height=68)
 
         st.markdown("---")
-        st.markdown("**Poderes** (marque quantos forem necessários)")
+        st.markdown(cfg["form_titulo_poderes"])
         st.checkbox(
-            "PODERES GERAIS (todos os atos abaixo descritos)", key=f"{p}_poderes_gerais",
+            cfg["form_geral"], key=f"{p}_poderes_gerais",
             on_change=_aplicar_poderes_gerais, args=(p,),
         )
-        st.markdown("**Poderes específicos**")
+        st.markdown(cfg["form_especificos"])
         for i, poder in enumerate(PODERES_ESPECIFICOS, start=1):
             st.checkbox(
                 f"{i}. {poder.rstrip(';')}", key=f"{p}_poder_{i}",
@@ -549,7 +601,7 @@ def _render_form_credenciamento():
         def txt(campo):
             return (ss.get(f"{p}_{campo}") or "").strip()
 
-        ate =ss.get(f"{p}_vigencia_ate")
+        ate = ss.get(f"{p}_vigencia_ate")
         if ss.get(f"{p}_vigencia_tipo") == "Até a data" and ate:
             vigencia_ate = ate.strftime("%d/%m/%Y")
         else:
@@ -578,7 +630,7 @@ def _render_form_credenciamento():
 
     if st.session_state.get(f"{p}_show_page"):
         st.markdown("#### Página de impressão")
-        pdf_bytes = build_pdf_credenciamento_autorizado(st.session_state[f"{p}_page_data"])
+        pdf_bytes = build_pdf_autorizado(cfg, st.session_state[f"{p}_page_data"])
         try:
             st.pdf(pdf_bytes)
         except StreamlitAPIException:
@@ -589,7 +641,7 @@ def _render_form_credenciamento():
         st.download_button(
             "Baixar PDF",
             data=pdf_bytes,
-            file_name="requerimento_credenciamento_autorizado.pdf",
+            file_name=cfg["arquivo"],
             mime="application/pdf",
             key=f"{p}_download",
         )
@@ -602,7 +654,14 @@ def _render_form_credenciamento():
 FORMULARIOS = [
     ("rsc_chk_conjuge", ANEXO_CONJUGE["titulo_form"], lambda: _render_form_2o_titular(ANEXO_CONJUGE)),
     ("rsv_chk_convivente", ANEXO_CONVIVENTE["titulo_form"], lambda: _render_form_2o_titular(ANEXO_CONVIVENTE)),
-    ("rsa_chk_credenciamento", "Requerimento de credenciamento de autorizado", _render_form_credenciamento),
+    (
+        "rsa_chk_credenciamento", ANEXO_CREDENCIAMENTO["titulo_form"],
+        lambda: _render_form_autorizado(ANEXO_CREDENCIAMENTO),
+    ),
+    (
+        "rsd_chk_descredenciamento", ANEXO_DESCREDENCIAMENTO["titulo_form"],
+        lambda: _render_form_autorizado(ANEXO_DESCREDENCIAMENTO),
+    ),
 ]
 
 
