@@ -677,11 +677,11 @@ def render_cadastro_representantes_siga():
     _, col_meio, _ = st.columns([0.1, 8, 0.1])
     with col_meio:
         st.markdown("## Cadastro de representantes no SIGA")
-        st.caption("Selecione o formulário que deseja preencher.")
-        for chave, rotulo, _ in FORMULARIOS:
-            st.checkbox(rotulo, key=chave, on_change=_manter_um_marcado, args=(chave,))
+        with st.container(border=True):
+            st.markdown("**Selecione o formulário que deseja preencher**")
+            for chave, rotulo, _ in FORMULARIOS:
+                st.checkbox(rotulo, key=chave, on_change=_manter_um_marcado, args=(chave,))
 
         for chave, _, render_form in FORMULARIOS:
             if st.session_state.get(chave):
-                st.markdown("---")
                 render_form()
